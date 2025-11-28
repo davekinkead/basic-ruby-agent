@@ -1,6 +1,7 @@
 require 'net/http'
 require 'json'
 require 'dotenv/load'
+require_relative 'logger'
 
 # Simplified agent demonstrating the listen-think-do loop
 class Agent
@@ -8,20 +9,22 @@ class Agent
   ANTHROPIC_VERSION = '2023-06-01'
   MODEL = 'claude-sonnet-4-5-20250929'
 
-  def initialize
+  def initialize(logger: Logger.new)
     @api_key = ENV['CLAUDE_API_KEY']
     raise "CLAUDE_API_KEY not found in environment" unless @api_key
 
+    @logger = logger
     @conversation_history = []
     @tools = define_tools
   end
 
   def run
-    puts "Agent started. Type 'exit' to quit.\n\n"
+    @logger.info "Agent started. Type 'exit' to quit."
+    @logger.blank_line
 
     loop do
       # 1. LISTEN - Get user input
-      print "user > "
+      @logger.prompt "user > "
       user_input = gets.chomp
       break if user_input.downcase == 'exit'
 
@@ -29,14 +32,18 @@ class Agent
       @conversation_history << { role: 'user', content: user_input }
 
       # 2. THINK - Query the LLM (and handle tool use loop)
-      puts "\n... thinking ...\n\n"
+      @logger.blank_line
+      @logger.info "... thinking ..."
+      @logger.blank_line
       final_response = process_conversation
 
       # 3. DO - Display the response
-      puts "agent > #{final_response}\n\n"
+      @logger.info "agent > #{final_response}"
+      @logger.blank_line
     end
 
-    puts "\nAgent stopped."
+    @logger.blank_line
+    @logger.info "Agent stopped."
   end
 
   private
@@ -54,7 +61,8 @@ class Agent
         tool_results = []
         response_data['content'].each do |block|
           if block['type'] == 'tool_use'
-            puts "... using tool: #{block['name']} #{block['input']} ...\n\n"
+            @logger.info "... using tool: #{block['name']} #{block['input']} ..."
+            @logger.blank_line
             result = execute_tool(block['name'], block['input'])
             tool_results << {
               type: 'tool_result',
