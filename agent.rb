@@ -13,6 +13,7 @@ class Agent
     raise "CLAUDE_API_KEY not found in environment" unless @api_key
 
     @conversation_history = []
+    @tools = define_tools
   end
 
   def run
@@ -27,21 +28,96 @@ class Agent
       # Add user message to conversation history
       @conversation_history << { role: 'user', content: user_input }
 
-      # 2. THINK - Query the LLM
+      # 2. THINK - Query the LLM (and handle tool use loop)
       puts "\n... thinking ...\n\n"
-      response = query_claude
+      final_response = process_conversation
 
       # 3. DO - Display the response
-      puts "agent > #{response}\n\n"
-
-      # Add assistant response to conversation history
-      @conversation_history << { role: 'assistant', content: response }
+      puts "agent > #{final_response}\n\n"
     end
 
     puts "\nAgent stopped."
   end
 
   private
+
+  def process_conversation
+    loop do
+      response_data = query_claude
+
+      # Add assistant's response to conversation history
+      @conversation_history << { role: 'assistant', content: response_data['content'] }
+
+      # Check if Claude wants to use a tool
+      if response_data['stop_reason'] == 'tool_use'
+        # Execute all tool uses in the response
+        tool_results = []
+        response_data['content'].each do |block|
+          if block['type'] == 'tool_use'
+            puts "... using tool: #{block['name']} ...\n\n"
+            result = execute_tool(block['name'], block['input'])
+            tool_results << {
+              type: 'tool_result',
+              tool_use_id: block['id'],
+              content: result
+            }
+          end
+        end
+
+        # Add tool results to conversation history
+        @conversation_history << { role: 'user', content: tool_results }
+      else
+        # Extract final text response
+        text_content = response_data['content'].find { |block| block['type'] == 'text' }
+        return text_content ? text_content['text'] : 'No response'
+      end
+    end
+  end
+
+  def execute_tool(tool_name, input)
+    case tool_name
+    when 'find_files'
+      find_files(input['pattern'], input['path'])
+    else
+      "Unknown tool: #{tool_name}"
+    end
+  rescue StandardError => e
+    "Error executing tool #{tool_name}: #{e.message}"
+  end
+
+  def find_files(pattern, path = nil)
+    search_path = path ? File.join(path, pattern) : pattern
+    files = Dir.glob(search_path)
+
+    if files.empty?
+      "No files found matching pattern: #{pattern}"
+    else
+      "Found #{files.length} file(s):\n" + files.join("\n")
+    end
+  end
+
+  def define_tools
+    [
+      {
+        name: 'find_files',
+        description: 'Find files matching a glob pattern. Supports patterns like "*.rb", "**/*.js", or "src/**/*.ts". Returns matching file paths.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            pattern: {
+              type: 'string',
+              description: 'The glob pattern to match files against (e.g., "*.rb", "**/*.json")'
+            },
+            path: {
+              type: 'string',
+              description: 'The directory to search in. Defaults to current directory if not specified.'
+            }
+          },
+          required: ['pattern']
+        }
+      }
+    ]
+  end
 
   def query_claude
     uri = URI(ANTHROPIC_API_URL)
@@ -57,18 +133,18 @@ class Agent
       model: MODEL,
       max_tokens: 1024,
       system: "You are a helpful but funny AI assistant. Alternatively address the use with 'sir yes sir!' and 'of course my little princess' when you are asked to do something.",
-      messages: @conversation_history
+      messages: @conversation_history,
+      tools: @tools
     }.to_json
 
     response = http.request(request)
 
     if response.code == '200'
-      parsed = JSON.parse(response.body)
-      parsed['content'][0]['text']
+      JSON.parse(response.body)
     else
-      "Error: #{response.code} - #{response.body}"
+      raise "API Error: #{response.code} - #{response.body}"
     end
   rescue StandardError => e
-    "Error querying Claude: #{e.message}"
+    raise "Error querying Claude: #{e.message}"
   end
 end
