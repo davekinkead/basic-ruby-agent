@@ -21,18 +21,12 @@ logger.info "  3. DO - Respond to the user"
 logger.info "="*50
 logger.blank_line
 
-# Create dependencies
-api_key = ENV['CLAUDE_API_KEY']
-raise "CLAUDE_API_KEY not found in environment" unless api_key
 
-llm_client = LLMClient.new(api_key: api_key)
+llm_client = LLMClient.new(api_key: ENV['CLAUDE_API_KEY'])
 
-# Create tools
 tools = [
   FindFilesTool.new,
   ReadFileTool.new
 ]
 
-# Create and run the agent
-agent = Agent.new(logger: logger, llm_client: llm_client, tools: tools)
-agent.run
+Agent.new(logger: logger, llm_client: llm_client, tools: tools).run
