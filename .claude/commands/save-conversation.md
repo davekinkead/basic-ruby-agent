@@ -1,9 +1,10 @@
 Save the current conversation to the /history directory with the following requirements:
 
 1. **Filename Format**: `/history/YYYY-MM-DD-HH-MM-short-task-summary.md`
-   - Use the current date and time
+   - Use bash to get the current timestamp: `date +"%Y-%m-%d-%H-%M"`
    - Create a brief, hyphenated summary of the conversation topic (3-6 words)
    - Example: `2025-11-28-13-53-basic-agentic-loop-implementation.md`
+   - **IMPORTANT**: Use the Bash tool to run `date +"%Y-%m-%d-%H-%M"` to get the correct timestamp format
 
 2. **File Structure**: Format as markdown with these sections:
    - Title: `# Conversation: [Descriptive Title]`
