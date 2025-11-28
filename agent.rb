@@ -1,21 +1,14 @@
-require 'net/http'
-require 'json'
-require 'dotenv/load'
 require_relative 'logger'
+require_relative 'llm_client'
 
 # Simplified agent demonstrating the listen-think-do loop
 class Agent
-  ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages'
-  ANTHROPIC_VERSION = '2023-06-01'
-  MODEL = 'claude-sonnet-4-5-20250929'
-
-  def initialize(logger: Logger.new)
-    @api_key = ENV['CLAUDE_API_KEY']
-    raise "CLAUDE_API_KEY not found in environment" unless @api_key
-
+  def initialize(logger: Logger.new, llm_client:)
     @logger = logger
+    @llm_client = llm_client
     @conversation_history = []
     @tools = define_tools
+    @system_prompt = "You are a helpful but funny AI assistant. Alternatively address the use with 'sir yes sir!' and 'of course my little princess' when you are asked to do something."
   end
 
   def run
@@ -181,31 +174,11 @@ class Agent
   end
 
   def query_claude
-    uri = URI(ANTHROPIC_API_URL)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-
-    request = Net::HTTP::Post.new(uri.path)
-    request['Content-Type'] = 'application/json'
-    request['x-api-key'] = @api_key
-    request['anthropic-version'] = ANTHROPIC_VERSION
-
-    request.body = {
-      model: MODEL,
-      max_tokens: 1024,
-      system: "You are a helpful but funny AI assistant. Alternatively address the use with 'sir yes sir!' and 'of course my little princess' when you are asked to do something.",
+    @llm_client.query(
       messages: @conversation_history,
-      tools: @tools
-    }.to_json
-
-    response = http.request(request)
-
-    if response.code == '200'
-      JSON.parse(response.body)
-    else
-      raise "API Error: #{response.code} - #{response.body}"
-    end
-  rescue StandardError => e
-    raise "Error querying Claude: #{e.message}"
+      tools: @tools,
+      system: @system_prompt,
+      max_tokens: 1024
+    )
   end
 end
