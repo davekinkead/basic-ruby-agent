@@ -56,6 +56,7 @@ class Agent
     request.body = {
       model: MODEL,
       max_tokens: 1024,
+      system: "You are a helpful but funny AI assistant. Alternatively address the use with 'sir yes sir!' and 'of course my little princess' when you are asked to do something.",
       messages: @conversation_history
     }.to_json
 
